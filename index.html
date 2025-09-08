@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>MIND SHOOT SURVIVAL</title>
+<style>
+body, html { margin:0; padding:0; overflow:hidden; background:#000; }
+canvas { display:block; margin:0 auto; background:#222; }
+#overlay {position:absolute; top:0; left:0; right:0; bottom:0; display:flex;
+flex-direction:column; justify-content:center; align-items:center;
+background:#000; color:#fff; font-family:sans-serif; text-align:center;}
+button { padding:12px 24px; margin:10px; font-size:20px; cursor:pointer;
+animation:vibrate 0.2s infinite; }
+@keyframes vibrate {
+0%{transform:translate(0);}25%{transform:translate(2px,0);}50%{transform:translate(0);}
+75%{transform:translate(-2px,0);}100%{transform:translate(0);}
+}
+</style>
+</head>
+<body>
+<div id="overlay">
+<h1>MIND SHOOT SURVIVAL</h1>
+<button id="startBtn">START</button>
+</div>
+<canvas id="gameCanvas" width="900" height="600"></canvas>
+<script>
+const canvas=document.getElementById("gameCanvas");
+const ctx=canvas.getContext("2d");
+const overlay=document.getElementById("overlay");
+const startBtn=document.getElementById("startBtn");
+
+const ASSETS={
+  Guns:{
+    AK47:"https://i.ibb.co/3N5tBMX/ak47.png",
+    Shotgun:"https://i.ibb.co/6D6psJ7/shotgun.png",
+    MP40:"https://i.ibb.co/SRfQ6jX/mp40.png",
+    Pistol:"https://i.ibb.co/FhkrzZ9/pistol.png"
+  },
+  Zombies:[
+    "https://pngimg.com/uploads/zombie/zombie_PNG50.png",
+    "https://pngimg.com/uploads/zombie/zombie_PNG48.png",
+    "https://pngimg.com/uploads/zombie/zombie_PNG49.png"
+  ],
+  Boss:"https://pngimg.com/uploads/zombie/zombie_PNG51.png"
+};
+
+// Gun configs
+const GUNS={
+  AK47:{ammo:50,reload:2000,damage:1,fireRate:120},
+  Shotgun:{ammo:5,reload:2500,damage:3,fireRate:600},
+  MP40:{ammo:30,reload:1800,damage:1,fireRate:100},
+  Pistol:{ammo:6,reload:1500,damage:2,fireRate:300}
+};
+
+let gun=null, gunImg=new Image();
+let zombies=[], bullets=[];
+let ammo=0,reloading=false,lastShot=0;
+let crosshair={x:canvas.width/2,y:canvas.height/2};
+let gameState="menu";
+let level=1, score=0, spawnRate=2000, zombieSpeed=1.5;
+
+class Zombie{
+  constructor(type="normal"){
+    this.type=type;
+    this.img=new Image();
+    if(type==="boss"){this.img.src=ASSETS.Boss;this.w=200;this.h=300;this.speed=zombieSpeed*0.7;this.hp=8;}
+    else{this.img.src=ASSETS.Zombies[Math.floor(Math.random()*ASSETS.Zombies.length)];
+         this.w=100;this.h=150;this.speed=zombieSpeed;this.hp=1;}
+    let spawnSide=Math.floor(Math.random()*3);
+    if(spawnSide===0)this.x=100; else if(spawnSide===1)this.x=canvas.width-this.w-100;
+    else this.x=Math.random()*(canvas.width-this.w-200)+100;
+    this.y=-this.h; this.alive=true;
+  }
+  update(){
+    if(this.alive)this.y+=this.speed;
+    if(this.y+this.h>=canvas.height-100 && this.alive)gameOver();
+  }
+  draw(){ ctx.drawImage(this.img,this.x,this.y,this.w,this.h); }
+}
+
+class Bullet{
+  constructor(x,y,dmg){this.x=x;this.y=y;this.r=5;this.speed=10;this.dmg=dmg;}
+  update(){this.y-=this.speed;}
+  draw(){ctx.fillStyle="yellow";ctx.beginPath();ctx.arc(this.x,this.y,this.r,0,Math.PI*2);ctx.fill();}
+}
+
+function gameOver(){
+  gameState="over";
+  overlay.innerHTML=`<h1 style="color:red">GAME OVER</h1>
+  <h2>Score: ${score}</h2>
+  <button id="restartBtn">Restart</button>`;
+  overlay.style.display="flex";
+  document.getElementById("restartBtn").onclick=()=>{location.reload();};
+}
+
+function showGunSelect(){
+  overlay.innerHTML="<h2>Select Your Gun</h2>";
+  for(let g in ASSETS.Guns){
+    let btn=document.createElement("button");
+    btn.innerText=g;
+    btn.onclick=()=>{selectGun(g);};
+    overlay.appendChild(btn);
+  }
+}
+
+function selectGun(name){
+  gun=GUNS[name]; gunImg.src=ASSETS.Guns[name];
+  ammo=gun.ammo;
+  overlay.style.display="none"; gameState="play";
+  zombies=[]; bullets=[]; score=0; level=1; spawnRate=2000; zombieSpeed=1.5;
+  spawnWave();
+}
+
+function spawnWave(){
+  if(gameState!=="play")return;
+  let count=Math.min(3+level,8);
+  for(let i=0;i<count;i++){let t="normal";if(level%5===0&&i===0)t="boss";zombies.push(new Zombie(t));}
+  setTimeout(spawnWave,spawnRate);
+}
+
+function levelUp(){
+  level++; zombieSpeed+=0.3;
+  if(spawnRate>600)spawnRate-=150;
+}
+
+function draw(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  if(gameState==="play"){
+    ctx.fillStyle="#333";ctx.fillRect(0,canvas.height-100,canvas.width,100);
+    ctx.fillStyle="white";
+    ctx.fillRect(canvas.width/2-80,canvas.height-100,40,100);
+    ctx.fillRect(canvas.width/2+40,canvas.height-100,40,100);
+    ctx.drawImage(gunImg,canvas.width/2-60,canvas.height-160,120,80);
+
+    ctx.strokeStyle="red";
+    ctx.beginPath();
+    ctx.arc(crosshair.x,crosshair.y,10,0,Math.PI*2); // আগে 20 ছিল
+    ctx.stroke();
+
+    zombies.forEach(z=>{z.update();z.draw();});
+    bullets.forEach(b=>{b.update();b.draw();});
+
+    bullets.forEach(b=>{
+      zombies.forEach(z=>{
+        if(z.alive && b.x>z.x&&b.x<z.x+z.w&&b.y>z.y&&b.y<z.y+z.h){
+          z.hp-=b.dmg;
+          if(z.hp<=0){
+            score+=(z.type==="boss")?10:1;
+            zombies=zombies.filter(zb=>zb!==z);
+            if(score%15===0)levelUp();
+          }
+        }
+      });
+    });
+
+    ctx.fillStyle="white";ctx.font="20px Arial";
+    ctx.fillText("Score: "+score,20,30);
+    ctx.fillText("Level: "+level,20,50);
+    ctx.fillText("Ammo: "+ammo+(reloading?" (Reloading)":"")+"",20,70);
+  }
+  requestAnimationFrame(draw);
+}
+
+canvas.addEventListener("mousemove",e=>{
+  let r=canvas.getBoundingClientRect();
+  crosshair.x=e.clientX-r.left;crosshair.y=e.clientY-r.top;
+});
+canvas.addEventListener("mousedown",e=>{
+  if(gameState!=="play")return;
+  let now=Date.now();
+  if(e.button===0&&ammo>0&&!reloading&&(now-lastShot>=gun.fireRate)){
+    bullets.push(new Bullet(crosshair.x,crosshair.y,gun.damage));
+    ammo--;lastShot=now;
+  }else if(e.button===2){
+    e.preventDefault();if(!reloading){reloading=true;
+      setTimeout(()=>{ammo=gun.ammo;reloading=false;},gun.reload);}
+  }
+});
+canvas.addEventListener("contextmenu",e=>e.preventDefault());
+startBtn.onclick=()=>{showGunSelect();};
+draw();
+</script>
+</body>
+</html>
